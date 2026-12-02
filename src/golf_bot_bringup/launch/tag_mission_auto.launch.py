@@ -52,13 +52,17 @@ def generate_launch_description():
              respawn=True, respawn_delay=2.0,
              condition=IfCondition(use_agent), output='screen'),
 
-        # No teleop in between: the mission drives /cmd_vel directly
+        # Every drive command goes through the trailer guard (curvature / hitch angle limits)
+        Node(package='golf_bot_control', executable='trailer_guard', name='trailer_guard',
+             parameters=[robot_params], output='screen'),
+
+        # No teleop in between: the mission drives /cmd_vel_raw directly
         Node(package='golf_bot_tags', executable='tag_mission', name='tag_mission',
              parameters=[mission_params, {
                  'require_auto': False,
                  'simulate': ParameterValue(simulate, value_type=bool),
                  'start_delay': ParameterValue(start_delay, value_type=float),
              }],
-             remappings=[('cmd_vel_auto', 'cmd_vel')],
+             remappings=[('cmd_vel_auto', 'cmd_vel_raw')],
              output='screen'),
     ])

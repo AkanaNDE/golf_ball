@@ -52,7 +52,7 @@ tag_mission:
     min_observations: 3       # a tag needs this many detections to count (rejects false hits)
 
     # --- planner (also the motion model for the time estimate) -------------------
-    v_max: 0.25               # m/s
+    v_max: 0.5                # m/s (turning is capped separately by max_blur_px)
     w_max: 0.8                # rad/s
     standoff: 0.5             # m, stop this far in front of each tag
     leg_overhead: 0.5         # s per leg for accelerating / braking
@@ -88,7 +88,7 @@ tag_mission:
     relocalize_gain: 0.7      # how much to trust a tag sighting to correct the pose
     require_auto: true        # wait for AUTO (Y on the joystick)
     start_delay: 5.0          # s countdown before moving when require_auto is false
-    accel_linear: 0.5         # m/s^2 ramp on the mission's own commands (brakes 2x harder)
+    accel_linear: 1.0         # m/s^2 ramp on the mission's own commands (brakes 2x harder)
     accel_angular: 2.0        # rad/s^2
 
     # --- dry run without camera / robot ----------------------------------------------

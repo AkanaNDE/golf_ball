@@ -42,6 +42,12 @@ def generate_launch_description():
              parameters=[robot_params], output='screen'),
 
         Node(package='golf_bot_control', executable='xbox_teleop', name='xbox_teleop',
+             parameters=[robot_params],
+             remappings=[('cmd_vel', 'cmd_vel_raw'), ('cmd_vel_sent', 'cmd_vel')],
+             output='screen'),
+
+        # Every drive command goes through the trailer guard (curvature / hitch angle limits)
+        Node(package='golf_bot_control', executable='trailer_guard', name='trailer_guard',
              parameters=[robot_params], output='screen'),
 
         Node(package='golf_bot_control', executable='wheel_odometry', name='wheel_odometry',

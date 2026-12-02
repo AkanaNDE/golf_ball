@@ -21,6 +21,7 @@ setup(
         'console_scripts': [
             'xbox_teleop = golf_bot_control.xbox_teleop:main',
             'wheel_odometry = golf_bot_control.wheel_odometry:main',
+            'trailer_guard = golf_bot_control.trailer_guard:main',
         ],
     },
 )

@@ -15,10 +15,10 @@ xbox_teleop:
   ros__parameters:
     axis_linear: 1          # left stick up/down
     axis_angular: 3         # right stick left/right
-    scale_linear: 0.4       # m/s
-    scale_linear_turbo: 0.8 # m/s (hold RB)
-    scale_angular: 1.2      # rad/s
-    scale_angular_turbo: 2.0
+    scale_linear: 1.0       # m/s
+    scale_linear_turbo: 2.0 # m/s (hold RB) = MAX_WHEEL_SPEED x WHEEL_RADIUS: 100% PWM
+    scale_angular: 4.0      # rad/s
+    scale_angular_turbo: 7.8 # rad/s: spin in place at 100% PWM (7.8 x 0.255 / 0.1 = 20 rad/s)
     button_deadman: 4       # LB: hold to drive
     button_turbo: 5         # RB
     button_estop: 1        # B
@@ -26,12 +26,41 @@ xbox_teleop:
     button_auto: 3          # Y: toggle AUTO (follow /cmd_vel_auto from ball_chaser)
     auto_timeout: 0.5       # s, stop if ball_chaser goes silent
     # Smooth speed ramp: how fast the command may change
-    accel_linear: 0.5       # m/s^2   speeding up   (0 -> 0.4 m/s in 0.8 s)
-    decel_linear: 1.0       # m/s^2   slowing down  (0.4 -> 0 m/s in 0.4 s)
-    accel_angular: 2.0      # rad/s^2
-    decel_angular: 4.0      # rad/s^2
+    accel_linear: 1.5       # m/s^2   speeding up   (0 -> 2.0 m/s in 1.3 s)
+    decel_linear: 3.0       # m/s^2   slowing down  (2.0 -> 0 m/s in 0.7 s)
+    accel_angular: 6.0      # rad/s^2
+    decel_angular: 12.0     # rad/s^2
     joy_timeout: 0.5        # s
     publish_rate: 20.0      # Hz
+    # Macro turn: hold LB + press D-pad left / right = forward arc turn of macro_angle_deg.
+    # Releasing LB, moving a stick or B aborts it. trailer_guard still limits the arc.
+    axis_macro_turn: 6      # D-pad X (+1 = left, -1 = right); check with `ros2 topic echo /joy`
+    macro_angle_deg: 90.0
+    macro_speed: 0.3        # m/s forward during the arc
+    macro_radius: 1.2       # m, >= trailer_guard R_min (1.16 m), else the guard widens it anyway
+    macro_use_imu: true     # stop on the IMU yaw; falls back to the /cmd_vel sent if the IMU is
+                            # silent or turns the wrong way
+    macro_timeout_factor: 2.5
+
+trailer_guard:
+  ros__parameters:
+    # Collector towed behind on a passive yaw + pitch hitch. Every drive command is shaped
+    # here (xbox_teleop / tag_mission -> /cmd_vel_raw -> trailer_guard -> /cmd_vel -> ESP32).
+    trailer_attached: true    # false = robot alone: commands pass through unchanged
+    hitch_d: 0.29             # m  robot center -> yaw joint     (UNITS NOT CONFIRMED: measure!)
+    trailer_L: 0.70           # m  yaw joint -> roller axle center (UNITS NOT CONFIRMED: measure!)
+    track_width: 0.510        # m  same as TRACK_WIDTH in the firmware
+    beta_limit_deg: 60.0      # yaw joint mechanical stop
+    beta_operating_deg: 50.0  # tightest steady turn: R_min = (L + d cos50)/sin50 = 1.16 m
+    beta_safe_deg: 55.0       # estimated hitch angle is kept inside this
+    beta_gain: 1.5            # 1/s
+    max_reverse: 0.10         # m/s, reversing with a passive trailer jackknifes easily
+    turn_creep: 0.15          # m/s: stick turn with no throttle = slow forward arc at R_min
+                              #      (0 = turn-only does nothing; no turning in place)
+    turn_creep_full: 1.0      # rad/s of requested turn for the full turn_creep
+    use_imu_yaw_rate: false   # true after the IMU yaw sign is checked (better with slip)
+    input_timeout: 0.3        # s, source silent -> one stop, then quiet (ESP32 watchdog)
+    rate: 50.0                # Hz
 
 wheel_odometry:
   ros__parameters:
@@ -59,8 +88,8 @@ golf_ball_detector:
 ball_chaser:
   ros__parameters:
     kp_angular: 1.5         # rad/s per unit image offset
-    max_angular: 1.0        # rad/s
-    max_linear: 0.3         # m/s, ball far and centered
+    max_angular: 1.5        # rad/s
+    max_linear: 0.6         # m/s, ball far and centered
     min_linear: 0.08        # m/s, ball almost reached
     align_threshold: 0.3    # |offset| above this: turn in place only
     slow_down_y: 0.6        # start slowing when ball bottom passes 60% of image height
