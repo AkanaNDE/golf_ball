@@ -14,6 +14,9 @@
   <exec_depend>micro_ros_agent</exec_depend>
   <exec_depend>golf_bot_vision</exec_depend>
   <exec_depend>golf_bot_tags</exec_depend>
+  <exec_depend>golf_bot_collect</exec_depend>
+  <exec_depend>realsense2_camera</exec_depend>
+  <exec_depend>rtabmap_launch</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
 

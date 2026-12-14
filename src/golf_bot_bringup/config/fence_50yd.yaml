@@ -1,0 +1,6 @@
+# 50 x 50 yard collection area (45.72 m), map frame, metres. Simulation default.
+fence:
+- [0.0, 0.0]
+- [45.72, 0.0]
+- [45.72, 45.72]
+- [0.0, 45.72]

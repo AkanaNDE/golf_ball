@@ -1,0 +1,109 @@
+# Golf ball collection inside a fenced area (golf_bot_collect).
+#   ros2 launch golf_bot_bringup collect.launch.py
+#   ros2 launch golf_bot_bringup collect_sim.launch.py      (simulated field)
+# Values marked TODO are guesses: measure / tune them (list in golf_bot_collect/README.md).
+
+collect_mission:
+  ros__parameters:
+    fence_file: ~/golf_ws/maps/fence.yaml   # from fence_survey (AprilTags on the boundary signs)
+    fence_points: [0.0]                     # or [x1, y1, x2, y2, ...] in the map frame (>= 3 corners)
+    map_frame: map
+    base_frame: base_link
+    camera_frame: camera_link
+    require_auto: true          # run while xbox_teleop AUTO (Y) is on; false: /collect/start
+    rate: 20.0
+    pose_timeout: 0.5           # s without localization -> stop
+    cam_min_range: 0.4          # m  camera field of view used for the ball map
+    cam_max_range: 4.0          # m  TODO: how far YOLO + depth still find balls reliably
+    cam_half_angle_deg: 32.0    # D435i colour 69 deg HFOV / 2 minus a margin
+    ground_check: false         # TODO true once the camera mount (cam_z, cam_pitch) is measured
+    ground_z: 0.021             # m, ball center above the map ground plane
+    ground_tolerance: 0.15
+    save_map: ~/golf_ws/maps/balls.yaml
+
+    plan:
+      collector_width: 0.44     # m  disc roller width C
+      lane_overlap: 0.10
+      turn_radius: 1.4          # m  TODO from the ground turn test (trailer_guard R_min is 1.16 m)
+      drive_margin: 0.6         # m  robot center stays this far inside the fence when planning
+      min_clearance: 0.35       # m  hard limit robot center -> fence (escaping a corner)
+      lead_in: 0.6              # m  straight before each ball
+      roller_offset: 0.99       # m  robot center -> roller = d + L  TODO measure (units unconfirmed)
+      pass_margin: 0.3          # m
+      lane_heading: .nan        # rad in the map frame; NaN = along the longest fence edge
+      lane_split_gap: 10.0      # m
+      sweep_mode: auto          # auto (rows or passes per region, faster wins) | passes | rows | balls
+      pass_max: 8.0             # m  longest straight pass considered
+      pass_gap: 3.0             # m  a pass ends at a gap this long
+      pass_width: 0.8           # balls within 0.8 x collector_width/2 of the line count as picked up
+      pass_anchors: 12          # nearest balls tried as pass starts (more = better plans, slower)
+      region_cell: 2.0          # m
+      region_order: rate        # rate (most balls per second first) | tour (shortest total)
+      exact_limit: 8
+      travel_speed: 0.5         # m/s between lanes / balls
+      collect_speed: 0.3        # m/s over the balls  TODO: fastest speed the roller still picks up
+      explore_spacing: 5.0      # m  ~2 x the camera half swath at cam_max_range
+      sample_step: 0.15
+      turn_clearance: .nan      # m  NaN = turn_radius
+    core:
+      lookahead: 0.5            # m  pure pursuit
+      goal_tolerance: 0.3
+      max_cross_track: 0.8
+      replan_period: 20.0
+      min_speed: 0.08
+      decel: 0.4
+      max_curvature: 0.833      # 1/m = 1 / 1.2 m
+      body_margin: 0.35
+      stop_horizon: 0.8
+      capacity: 300             # TODO balls the basket holds
+      dump_pose: []             # TODO [x, y, yaw] to unload; [] = stop where it is
+      explore_first: false
+      explore_until: 0.05
+      hitch_d: 0.29             # m  TODO measure (units unconfirmed in the handoff doc)
+      trailer_L: 0.70           # m  TODO measure
+      collector_width: 0.44
+      collect_fraction: 0.8
+      stall_time: 15.0
+      block_time: 120.0
+      backup_distance: 1.0
+      backup_speed: 0.08
+      max_backups: 3
+    map:
+      assoc_radius: 0.15        # m  TODO from the real depth noise
+      assoc_per_m: 0.04
+      confirm_hits: 3
+      miss_to_remove: 6
+      cell: 1.0
+      max_retries: 2
+
+    # simulation only (collect_sim.launch.py)
+    simulate: false
+    sim_balls: 1000
+    sim_patches: 6
+    sim_seed: 1
+    sim_speedup: 1.0
+
+ball_detector_3d:
+  ros__parameters:
+    model: auto                 # golf_bot_vision golf_ball_yolo11n
+    imgsz: 640
+    confidence: 0.35            # TODO tune on the field
+    max_rate: 10.0
+    min_range: 0.3
+    max_range: 5.0
+    ball_diameter: 0.0427
+    size_tolerance: 0.6
+    depth_patch: 0.5
+    publish_image: true
+
+geofence_guard:
+  ros__parameters:
+    fence_file: ~/golf_ws/maps/fence.yaml
+    fence_points: [0.0]
+    map_frame: map
+    base_frame: base_link
+    body_margin: 0.35           # m  TODO half the robot width (0.24) + safety
+    stop_horizon: 0.6
+    decel: 1.0
+    pose_timeout: 0.5
+    allow_without_pose: false

@@ -1,0 +1,6 @@
+# Example fence (map frame, metres). fence_survey writes ~/golf_ws/maps/fence.yaml like this.
+fence:
+- [0.0, 0.0]
+- [30.0, 0.0]
+- [30.0, 20.0]
+- [0.0, 20.0]
