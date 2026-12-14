@@ -15,10 +15,10 @@
 // Encoders: 36GP-555 magnetic encoder on every motor (phase A / phase B)
 //
 //                 PWM  DIR  ENC_A  ENC_B  invert_motor  invert_encoder
-#define M1_CONFIG  16,  15,  13,    34,    true,         false   // PhaseB_1 moved off strapping pin GPIO12
-#define M2_CONFIG  18,  17,  14,    27,    false,         true
-#define M3_CONFIG  21,  19,  26,    25,    true,         false
-#define M4_CONFIG  4,   5,   33,    32,    false,         true    // moved from GPIO23/22 (no signal at D2 ch2)
+#define M1_CONFIG  16,  15,  13,    34,    false,        true    // PhaseB_1 moved off strapping pin GPIO12
+#define M2_CONFIG  18,  17,  14,    27,    true,         false
+#define M3_CONFIG  21,  19,  26,    25,    false,        true 
+#define M4_CONFIG  4,   5,   33,    32,    true,         false    // moved from GPIO23/22 (no signal at D2 ch2)
 //
 // invert_motor:   flip if the wheel spins backward when commanded forward
 // invert_encoder: flip if the count goes down while the wheel spins forward
@@ -26,10 +26,12 @@
 // ---------------------------------------------------------------------------
 
 // Which motor sits at which corner (0 = M1, 1 = M2, 2 = M3, 3 = M4)
-#define WHEEL_FL  0   // front left  = M1
-#define WHEEL_FR  1   // front right = M2
-#define WHEEL_RL  2   // rear left   = M3
-#define WHEEL_RR  3   // rear right  = M4
+// The collector is towed from the end that used to be the front, so the robot drives the
+// other way now: every corner moved 180 deg (old FL is now RR ...) and every motor is inverted.
+#define WHEEL_FL  3   // front left  = M4
+#define WHEEL_FR  2   // front right = M3
+#define WHEEL_RL  1   // rear left   = M2
+#define WHEEL_RR  0   // rear right  = M1
 
 #define PWM_FREQ_HZ         20000   // MDD10A supports up to 20 kHz
 #define PWM_RESOLUTION_BITS 10
@@ -58,6 +60,11 @@
 //   duty_out = MIN_DUTY + |duty| * (1 - MIN_DUTY)
 // Raise it if the robot hums but does not move at low speed; lower it if it jerks.
 #define MIN_DUTY            0.20f
+// Highest PWM ever sent to a motor. Long runs at 100% overheated the motors (towing the
+// collector). Wheel goals are scaled down together first (turn kept), then clamped.
+#define MAX_DUTY            0.70f
+// wheel speed that maps to MAX_DUTY: 20 * (0.7 - 0.2) / 0.8 = 12.5 rad/s = 1.25 m/s
+#define MAX_GOAL_SPEED      (MAX_WHEEL_SPEED * (MAX_DUTY - MIN_DUTY) / (1.0f - MIN_DUTY))
 
 // Speed PID (per wheel), output is PWM fraction added on top of feedforward
 #define PID_KP              0.03f

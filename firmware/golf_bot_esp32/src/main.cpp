@@ -98,7 +98,7 @@ float updateWheel(int i, float goal, float dt, bool stopping) {
 // Deadband compensation: map (0, 1] onto [MIN_DUTY, 1] so small commands still move
 float withMinDuty(float duty) {
   if (fabsf(duty) < 0.005f) return 0.0f;
-  float mag = MIN_DUTY + fminf(fabsf(duty), 1.0f) * (1.0f - MIN_DUTY);
+  float mag = fminf(MIN_DUTY + fminf(fabsf(duty), 1.0f) * (1.0f - MIN_DUTY), MAX_DUTY);
   return duty > 0 ? mag : -mag;
 }
 
@@ -122,8 +122,8 @@ void controlStep(float dt) {
   // Scale all wheels together so the turning ratio is kept when saturated
   float biggest = 0.0f;
   for (float g : goal) biggest = max(biggest, fabsf(g));
-  if (biggest > MAX_WHEEL_SPEED) {
-    for (float &g : goal) g *= MAX_WHEEL_SPEED / biggest;
+  if (biggest > MAX_GOAL_SPEED) {
+    for (float &g : goal) g *= MAX_GOAL_SPEED / biggest;
   }
 
   bool stopping = !cmd_fresh || (v == 0.0f && w == 0.0f);
