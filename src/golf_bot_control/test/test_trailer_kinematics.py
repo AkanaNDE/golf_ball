@@ -74,3 +74,20 @@ def test_random_driving_never_reaches_the_stop():
         beta_true += beta_dot(beta_true, v, w, P.d, P.L) * dt
         worst = max(worst, abs(beta_true))
     assert math.degrees(worst) < P.beta_limit_deg - 2
+
+
+def test_yaw_gain_boosts_turn_until_inner_wheels_stop():
+    p = TrailerParams(yaw_gain=5.0)
+    lim = TrailerLimiter(p)
+    v, w = lim.limit(0.3, 0.1)                 # real 0.1 rad/s wanted -> 0.5 commanded
+    assert w == pytest.approx(0.5)
+    v, w = lim.limit(0.3, 3.0)                 # saturates where the inner wheels stop
+    left, right = lim.wheel_speeds(v, w)
+    assert left == pytest.approx(0.0, abs=1e-9) and right > 0
+    assert lim.real_yaw_rate(w) == pytest.approx(w / 5.0)
+
+
+def test_min_inner_ratio_allows_slight_reverse():
+    lim = TrailerLimiter(TrailerParams(yaw_gain=10.0, min_inner_ratio=-0.3))
+    left, right = lim.wheel_speeds(*lim.limit(0.3, 3.0))
+    assert left / right == pytest.approx(-0.3)

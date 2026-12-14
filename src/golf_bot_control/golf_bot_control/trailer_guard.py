@@ -55,6 +55,8 @@ class TrailerGuard(Node):
             ('max_reverse', defaults.max_reverse),
             ('turn_creep', defaults.turn_creep),
             ('turn_creep_full', defaults.turn_creep_full),
+            ('yaw_gain', defaults.yaw_gain),
+            ('min_inner_ratio', defaults.min_inner_ratio),
             ('use_imu_yaw_rate', False),   # beta estimate from the gyro instead of the command
             ('imu_timeout', 0.3),
             ('input_timeout', 0.3),
@@ -67,7 +69,8 @@ class TrailerGuard(Node):
             beta_limit_deg=g('beta_limit_deg'), beta_operating_deg=g('beta_operating_deg'),
             beta_safe_deg=g('beta_safe_deg'), beta_gain=g('beta_gain'),
             max_reverse=g('max_reverse'), turn_creep=g('turn_creep'),
-            turn_creep_full=g('turn_creep_full'))
+            turn_creep_full=g('turn_creep_full'), yaw_gain=g('yaw_gain'),
+            min_inner_ratio=g('min_inner_ratio'))
         self.limiter = TrailerLimiter(self.params)
         self.estimator = BetaEstimator(self.params)
         self.use_imu = g('use_imu_yaw_rate')
@@ -98,7 +101,8 @@ class TrailerGuard(Node):
                 f'Trailer attached: d={p.d:.2f} m, L={p.L:.2f} m, R_min={r:.2f} m '
                 f'(beta {p.beta_operating_deg:.0f} deg, stop {p.beta_limit_deg:.0f} deg), '
                 f'roller cuts in {0.0 if e is None else e * 1000:.0f} mm, '
-                f'reverse <= {p.max_reverse:.2f} m/s, no turning in place')
+                f'reverse <= {p.max_reverse:.2f} m/s, no turning in place, '
+                f'yaw_gain {p.yaw_gain:.1f}, inner wheels >= {p.min_inner_ratio:.2f} x outer')
         else:
             self.get_logger().info('No trailer: /cmd_vel_raw passes through unchanged')
 
@@ -132,6 +136,7 @@ class TrailerGuard(Node):
     def on_timer(self):
         # hitch angle from the motion sent during the last period (stopped: unchanged)
         v_out, w_out = self.cmd_out
+        w_out = self.limiter.real_yaw_rate(w_out)
         if self.use_imu and self._age(self.imu_time) < self.imu_timeout:
             w_out = self.imu_rate
         if self.sending:

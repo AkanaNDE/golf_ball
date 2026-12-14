@@ -45,6 +45,10 @@ class TrailerParams:
     turn_creep: float = 0.15           # m/s, a turn-only request drives a min-radius arc this fast
     #                                    (0 = a turn-only request does nothing)
     turn_creep_full: float = 1.0       # rad/s of requested turn that gives the full turn_creep
+    yaw_gain: float = 1.0              # commanded / real yaw rate: skid slip and trailer drag make
+    #                                    the robot turn less than the wheel speeds say
+    min_inner_ratio: float = 0.0       # inner / outer wheel speed floor (0 = inner wheels may stop,
+    #                                    < 0 lets them turn backward a little)
 
     def r_min(self, beta_deg=None):
         b = math.radians(self.beta_operating_deg if beta_deg is None else beta_deg)
@@ -108,7 +112,10 @@ class TrailerLimiter:
         self.p = params
 
     def limit(self, v, w, beta=0.0):
-        """Return (v, w) to send, given the request and the current hitch angle (rad)."""
+        """Return (v, w) to send, given the request and the current hitch angle (rad).
+
+        The limits work on the real yaw rate; the w returned is the command (x yaw_gain).
+        """
         p = self.p
         if not (math.isfinite(v) and math.isfinite(w)):
             return 0.0, 0.0
@@ -142,9 +149,15 @@ class TrailerLimiter:
             w_low = (b - k * (bs + beta)) / a
             w_high = (b + k * (bs - beta)) / a
             w = clamp(w, w_low, w_high)   # wins over the curvature limit: it unfolds the trailer
-        # never turn the inner wheels backward (that is a point turn again)
-        w_wheel = 2.0 * abs(v) / p.track_width
-        return v, clamp(w, -w_wheel, w_wheel)
+        # command = real yaw rate x yaw_gain, with the inner wheels no slower than
+        # min_inner_ratio x the outer ones (0: they may stop, never a point turn)
+        q = clamp(p.min_inner_ratio, -0.9, 1.0)
+        w_wheel = 2.0 * abs(v) * (1.0 - q) / (p.track_width * (1.0 + q))
+        return v, clamp(w * p.yaw_gain, -w_wheel, w_wheel)
+
+    def real_yaw_rate(self, w_cmd):
+        """Expected real yaw rate for a command (for the beta estimate without a gyro)."""
+        return w_cmd / self.p.yaw_gain if self.p.yaw_gain > 0 else w_cmd
 
     def wheel_speeds(self, v, w):
         """Left / right wheel ground speeds (m/s) for a command (what the firmware does)."""

@@ -55,10 +55,15 @@ trailer_guard:
     beta_safe_deg: 55.0       # estimated hitch angle is kept inside this
     beta_gain: 1.5            # 1/s
     max_reverse: 0.10         # m/s, reversing with a passive trailer jackknifes easily
-    turn_creep: 0.15          # m/s: stick turn with no throttle = slow forward arc at R_min
+    turn_creep: 0.25          # m/s: stick turn with no throttle = slow forward arc at R_min
                               #      (0 = turn-only does nothing; no turning in place)
     turn_creep_full: 1.0      # rad/s of requested turn for the full turn_creep
-    use_imu_yaw_rate: false   # true after the IMU yaw sign is checked (better with slip)
+    yaw_gain: 5.0             # commanded / real yaw rate. Ground test 2026-12-02 (open loop, no
+                              # encoders): the robot turned 0-18% of the command, only once the
+                              # inner wheels nearly stopped, so a turn quickly hits min_inner_ratio
+    min_inner_ratio: 0.1      # inner wheels >= 10% of the outer ones (slow, never stopped);
+                              # 0 = may stop, -0.2 = 20% backward (tighter, scrubs the discs more)
+    use_imu_yaw_rate: true    # IMU yaw sign checked on the ground: right turn = negative
     input_timeout: 0.3        # s, source silent -> one stop, then quiet (ESP32 watchdog)
     rate: 50.0                # Hz
 
