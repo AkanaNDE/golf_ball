@@ -6,7 +6,7 @@
 // Robot geometry (must match golf_bot_bringup/config/golf_bot.yaml)
 // ---------------------------------------------------------------------------
 #define WHEEL_RADIUS        0.100f  // m  (100 mm)
-#define TRACK_WIDTH         0.510f  // m  (510 mm, wheel center to wheel center; calibrate for skid steer)
+#define TRACK_WIDTH         0.610f  // m  (610 mm with the new wheels 2026-12-16, wheel center to wheel center)
 
 // ---------------------------------------------------------------------------
 // Motors: 2x Cytron MDD10A (sign-magnitude: PWM = speed, DIR = direction)
