@@ -63,6 +63,7 @@ class PlanParams:
     #                                  (None = turn_radius). Balls closer to the fence than this
     #                                  along the lane are picked up by lanes along that fence edge.
     sample_step: float = 0.15        # m, fence check resolution along paths
+    obstacle_clearance: float = 0.55  # m, robot center to any obstacle (half width 0.235 + margin)
     min_clearance: float = 0.35      # m, robot center to the real fence, hard limit (a path that
     #                                  leaves the drive fence is still allowed to get out of a corner)
 
@@ -119,10 +120,16 @@ class Planner:
         if fence and self.drive is None:
             raise ValueError('fence too small for drive_margin')
         self.heading = self.p.lane_heading if self.p.lane_heading is not None else _longest_edge(fence)
+        self.obstacles = None          # ObstacleMap, set by CollectCore
+        self._blocked = set()
 
     # --- public ----------------------------------------------------------------------
     def plan(self, pose, balls, explore_cells=None, cell=1.0):
         """pose (x, y, yaw); balls {id: (x, y)}; explore_cells [(i, j)] of size cell -> Plan."""
+        self._blocked = self.obstacles.inflated(self.p.obstacle_clearance) if self.obstacles else set()
+        # balls next to an obstacle cannot be reached without touching it
+        if self._blocked:
+            balls = {i: b for i, b in balls.items() if not self.near_obstacle(b)}
         if explore_cells:
             targets = {('e', c): ((c[0] + 0.5) * cell, (c[1] + 0.5) * cell) for c in explore_cells}
             lanes, _ = self._lanes(targets, self.p.explore_spacing, 'explore', self.heading,
@@ -328,8 +335,18 @@ class Planner:
                 return True
         return False
 
+    def near_obstacle(self, p):
+        if not self._blocked:
+            return False
+        c = self.obstacles.cell
+        return (int(math.floor(p[0] / c)), int(math.floor(p[1] / c))) in self._blocked
+
+    def clear(self, pts):
+        """No path point within obstacle_clearance of a remembered obstacle."""
+        return not self._blocked or not any(self.near_obstacle(p) for p in pts)
+
     def inside(self, pts, margin=0.0):
-        return all(signed_distance(self.drive, p[:2]) >= -margin for p in pts)
+        return all(signed_distance(self.drive, p[:2]) >= -margin for p in pts) and self.clear(pts)
 
     # --- regions ---------------------------------------------------------------------
     def _regions(self, balls):
@@ -500,7 +517,8 @@ class Planner:
         # stuck near the fence: accept any path that keeps min_clearance from the real fence
         for path in dubins.shortest(q0, q1, self.p.turn_radius, all_paths=True):
             pts = path.sample(self.p.sample_step)
-            if all(signed_distance(self.fence, q[:2]) >= self.p.min_clearance for q in pts[1:]):
+            if all(signed_distance(self.fence, q[:2]) >= self.p.min_clearance for q in pts[1:]) \
+                    and self.clear(pts[int(0.5 / self.p.sample_step):]):
                 return pts
         return None
 
@@ -520,6 +538,8 @@ class Planner:
             cands.sort(key=lambda c: c[0])
             done = False
             for _, L, opt in cands[:12]:      # cheap estimate first, exact Dubins for the best few
+                if not self.clear(_straight(opt.start, opt.end, self.p.sample_step)):
+                    continue
                 pts = self._connect(cur, opt.start)
                 if pts is None:
                     continue

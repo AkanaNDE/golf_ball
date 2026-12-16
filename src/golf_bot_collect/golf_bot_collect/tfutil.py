@@ -6,13 +6,22 @@ from rclpy.duration import Duration
 from rclpy.time import Time
 
 
-def lookup(buffer, target, source, stamp=None, timeout=0.05):
-    """TransformStamped target <- source at stamp (latest if None); None if unavailable."""
+def lookup(buffer, target, source, stamp=None, timeout=0.0):
+    """TransformStamped target <- source at stamp (latest if None); None if unavailable.
+
+    Never waits by default: in a single-threaded node a waiting lookup blocks the very
+    callbacks that would deliver the transform (and /clock in simulation).
+    """
     try:
         t = Time() if stamp is None else Time.from_msg(stamp)
         return buffer.lookup_transform(target, source, t, timeout=Duration(seconds=timeout))
     except Exception:
-        return None
+        if stamp is None:
+            return None
+        try:                       # not buffered yet at that stamp: newest one instead
+            return buffer.lookup_transform(target, source, Time(), timeout=Duration(seconds=0.0))
+        except Exception:
+            return None
 
 
 def rotate(q, v):

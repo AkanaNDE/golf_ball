@@ -22,6 +22,8 @@ setup(
             'ball_detector_3d = golf_bot_collect.ball_detector_3d:main',
             'collect_mission = golf_bot_collect.collect_mission:main',
             'geofence_guard = golf_bot_collect.geofence_guard:main',
+            'obstacle_guard = golf_bot_collect.obstacle_guard:main',
+            'sim_robot = golf_bot_collect.sim_robot:main',
             'fence_survey = golf_bot_collect.fence_survey:main',
             'collect_sim = golf_bot_collect.sim_run:main',
         ],

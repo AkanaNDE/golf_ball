@@ -2,7 +2,7 @@
 
   ros2 run golf_bot_collect collect_sim
   ros2 run golf_bot_collect collect_sim --size 30x20 --balls 400 --order tour --plot run.png
-  ros2 run golf_bot_collect collect_sim --fence "0,0 25,0 25,15 0,15" --time 2400
+  ros2 run golf_bot_collect collect_sim --obstacles 0 --fence "0,0 25,0 25,15 0,15" --time 2400
 """
 
 import argparse
@@ -41,6 +41,8 @@ def run(fence, sim_params=None, plan_params=None, core_params=None, duration=180
         if t >= next_cam:
             fov, dets = world.camera()
             core.observe(dets, fov, t)
+            if world.obstacles:
+                core.observe_obstacles(world.depth_obstacles(fov), fov)
             next_cam += camera_period
         v, w = core.step(tuple(world.pose), t)
         world.step(v, w, dt)
@@ -68,6 +70,7 @@ def summary(world, core, t):
         'final_state': core.state,
         'min_fence_robot_m': round(world.min_fence, 3),
         'min_fence_roller_m': round(world.min_fence_roller, 3),
+        'min_obstacle_m': round(world.min_obstacle, 3) if world.obstacles else None,
         'distance_m': round(sum(math.hypot(b[0] - a[0], b[1] - a[1])
                                 for a, b in zip(world.path, world.path[1:])), 1),
     }
@@ -91,6 +94,8 @@ def plot(world, core, fence, path, drive_margin):
             label='robot center')
     ax.plot([p[0] for p in world.roller_path], [p[1] for p in world.roller_path], '-', c='#f4a261',
             lw=0.6, alpha=0.7, label='roller')
+    for ox, oy, r in world.obstacles:
+        ax.add_patch(plt.Circle((ox, oy), r, color='#333333'))
     for c in world.patches:
         ax.add_patch(plt.Circle(c, world.p.patch_radius, fill=False, ls=':', color='gray'))
     ax.set_aspect('equal')
@@ -114,6 +119,7 @@ def main():
     ap.add_argument('--explore_first', action='store_true', help='sweep unseen areas before collecting')
     ap.add_argument('--capacity', type=int, default=100000, help='basket size (balls)')
     ap.add_argument('--time', type=float, default=14400.0, help='max simulated seconds')
+    ap.add_argument('--obstacles', type=int, default=8, help='round obstacles in the field')
     ap.add_argument('--seed', type=int, default=1)
     ap.add_argument('--plot', default='collect_sim.png')
     a = ap.parse_args()
@@ -124,7 +130,7 @@ def main():
         fence = [(0, 0), (w, 0), (w, h), (0, h)]
     pp = PlanParams(region_order=a.order)
     cp = CoreParams(explore_first=a.explore_first, capacity=a.capacity)
-    sp = SimParams(n_balls=a.balls, empty_patches=a.patches, seed=a.seed)
+    sp = SimParams(n_balls=a.balls, empty_patches=a.patches, n_obstacles=a.obstacles, seed=a.seed)
     t0 = time.time()
     world, core, t, _ = run(fence, sp, pp, cp, duration=a.time)
     s = summary(world, core, t)

@@ -7,6 +7,7 @@ Inputs
   TF map -> base_link            robot pose (RTAB-Map localization)
   TF map -> camera optical frame for the ball detections
   /balls/detections              geometry_msgs/PoseArray (ball_detector_3d)
+  /obstacles/points              geometry_msgs/PoseArray in base_link (obstacle_guard)
   /auto_mode                     std_msgs/Bool from xbox_teleop (Y): runs only while AUTO is on
   /collect/start, /collect/stop  std_msgs/Empty (start without joystick: require_auto false)
   /collect/resume                std_msgs/Empty: basket emptied, continue
@@ -70,6 +71,7 @@ class CollectMission(Node):
             ('base_frame', 'base_link'),
             ('camera_frame', 'camera_link'),  # x forward: for the camera field of view
             ('require_auto', True),           # run only while xbox_teleop AUTO (Y) is on
+            ('autostart', False),             # start by itself once the robot pose is known
             ('rate', 20.0),
             ('pose_timeout', 0.5),            # s, TF older than this: stop
             ('cam_min_range', 0.4),           # m, field of view used for "looked at" / misses
@@ -83,6 +85,7 @@ class CollectMission(Node):
             ('sim_balls', 300),
             ('sim_patches', 3),
             ('sim_seed', 1),
+            ('sim_obstacles', 10),            # round obstacles in the simulated field
             ('sim_speedup', 1.0),             # simulated seconds per real second
         ])
         g = lambda n: self.get_parameter(n).value  # noqa: E731
@@ -107,6 +110,7 @@ class CollectMission(Node):
         self.dt = 1.0 / g('rate')
         self.auto = False
         self.last_state = None
+        self.autostart = g('autostart')
 
         self.cmd_pub = self.create_publisher(Twist, 'cmd_vel_auto', 10)
         self.state_pub = self.create_publisher(String, 'collect/state', 10)
@@ -120,7 +124,7 @@ class CollectMission(Node):
         if g('simulate'):
             from golf_bot_collect.sim import SimParams, SimWorld
             self.sim = SimWorld(fence, SimParams(n_balls=g('sim_balls'), empty_patches=g('sim_patches'),
-                                                 seed=g('sim_seed')))
+                                                 n_obstacles=g('sim_obstacles'), seed=g('sim_seed')))
             drive = inset(fence, self.plan_params.drive_margin)
             cx = sum(p[0] for p in drive) / len(drive)
             cy = sum(p[1] for p in drive) / len(drive)
@@ -139,6 +143,7 @@ class CollectMission(Node):
             self.tf = Buffer()
             self.tf_listener = TransformListener(self.tf, self)
             self.create_subscription(PoseArray, 'balls/detections', self.on_detections, 10)
+            self.create_subscription(PoseArray, 'obstacles/points', self.on_obstacles, 5)
             if not self.require_auto:
                 self.get_logger().info('require_auto false: publish /collect/start to begin')
         self.create_timer(self.dt / (self.sim_speedup if self.sim else 1.0), self.on_timer)
@@ -187,9 +192,21 @@ class CollectMission(Node):
         fov = FieldOfView(cx, cy, cyaw, *self.fov_cfg)
         self.core.observe(pts, fov, self.now_s())
 
+    def on_obstacles(self, msg):
+        map_f, _, cam_f = self.frames
+        tf = tfutil.lookup(self.tf, map_f, msg.header.frame_id, msg.header.stamp)
+        tf_cam = tfutil.lookup(self.tf, map_f, cam_f, msg.header.stamp)
+        if tf is None or tf_cam is None:
+            return
+        pts = [tfutil.apply(tf, (p.position.x, p.position.y, 0.0))[:2] for p in msg.poses]
+        cx, cy, cyaw = tfutil.pose2d(tf_cam)
+        self.core.observe_obstacles(pts, FieldOfView(cx, cy, cyaw, *self.fov_cfg))
+
     def on_sim_camera(self):
         fov, dets = self.sim.camera()
         self.core.observe(dets, fov, self.sim_t)
+        if self.sim.obstacles:
+            self.core.observe_obstacles(self.sim.depth_obstacles(fov), fov)
 
     def robot_pose(self):
         if self.sim:
@@ -202,6 +219,9 @@ class CollectMission(Node):
     # --- control -----------------------------------------------------------------------
     def on_timer(self):
         pose = self.robot_pose()
+        if self.autostart and pose is not None:
+            self.autostart = False
+            self.start('autostart')
         if pose is None:
             if self.core.state not in ('IDLE', 'DONE'):
                 self.get_logger().warn('no robot pose (localization lost?): holding',
@@ -290,7 +310,17 @@ class CollectMission(Node):
             roller.scale.z = 0.05
             roller.pose.position.x, roller.pose.position.y = r
             ma.markers.append(roller)
+        occ = self.core.obstacles.occupied()
+        m = marker('obstacles', 0, Marker.CUBE_LIST, self.core.obstacles.cell, (0.95, 0.3, 0.1, 0.9))
+        m.scale.z = 0.4
+        m.points = [Point(x=p[0], y=p[1], z=0.2) for p in occ]
+        ma.markers.append(m)
         if self.sim:
+            for k, (ox, oy, r) in enumerate(self.sim.obstacles):
+                c = marker('sim_obstacles', k, Marker.CYLINDER, 2 * r, (0.3, 0.3, 0.3, 0.5))
+                c.scale.z = 1.0
+                c.pose.position.x, c.pose.position.y, c.pose.position.z = ox, oy, 0.5
+                ma.markers.append(c)
             m = marker('sim', 0, Marker.SPHERE_LIST, 0.05, (0.6, 0.3, 0.9, 0.6))
             m.points = [Point(x=b[0], y=b[1], z=0.01) for b in self.sim.balls]
             ma.markers.append(m)

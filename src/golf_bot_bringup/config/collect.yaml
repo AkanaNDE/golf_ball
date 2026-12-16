@@ -25,8 +25,9 @@ collect_mission:
       collector_width: 0.44     # m  disc roller width C
       lane_overlap: 0.10
       turn_radius: 1.4          # m  TODO from the ground turn test (trailer_guard R_min is 1.16 m)
-      drive_margin: 0.6         # m  robot center stays this far inside the fence when planning
-      min_clearance: 0.35       # m  hard limit robot center -> fence (escaping a corner)
+      drive_margin: 0.7         # m  robot center stays this far inside the fence when planning
+      min_clearance: 0.45       # m  hard limit robot center -> fence (escaping a corner)
+      obstacle_clearance: 0.65  # m  robot center -> obstacle when planning (balls closer are skipped)
       lead_in: 0.6              # m  straight before each ball
       roller_offset: 0.99       # m  robot center -> roller = d + L  TODO measure (units unconfirmed)
       pass_margin: 0.3          # m
@@ -53,7 +54,7 @@ collect_mission:
       min_speed: 0.08
       decel: 0.4
       max_curvature: 0.833      # 1/m = 1 / 1.2 m
-      body_margin: 0.35
+      body_margin: 0.45         # m  half robot width (~0.35 with the new wheels) + margin
       stop_horizon: 0.8
       capacity: 300             # TODO balls the basket holds
       dump_pose: []             # TODO [x, y, yaw] to unload; [] = stop where it is
@@ -68,6 +69,11 @@ collect_mission:
       backup_distance: 1.0
       backup_speed: 0.08
       max_backups: 3
+      obstacle_stop: 0.8        # m  stop for an obstacle on the path closer than this
+      obstacle_slow: 2.0        # m  slow down from here
+      obstacle_check: 4.0       # m  of the planned path checked against the obstacle map
+      obstacle_wait: 5.0        # s  waiting (a person walks away) before planning around it
+      half_width: 0.40          # m  robot half width (~0.35, track 0.61 m + tyres) + margin
     map:
       assoc_radius: 0.15        # m  TODO from the real depth noise
       assoc_per_m: 0.04
@@ -81,6 +87,7 @@ collect_mission:
     sim_balls: 1000
     sim_patches: 6
     sim_seed: 1
+    sim_obstacles: 10
     sim_speedup: 1.0
 
 ball_detector_3d:
@@ -96,13 +103,32 @@ ball_detector_3d:
     depth_patch: 0.5
     publish_image: true
 
+obstacle_guard:
+  ros__parameters:
+    depth_topic: /camera/depth/image_rect_raw
+    info_topic: /camera/depth/camera_info
+    base_frame: base_link
+    stride: 4
+    max_range: 3.0              # m
+    z_min: 0.15                 # m above ground  TODO check with cam_z/cam_pitch measured (grass, balls lower)
+    z_max: 1.6
+    voxel: 0.1
+    min_points: 4
+    half_width: 0.40            # m  robot half width (~0.35) + margin
+    stop_dist: 0.6              # m  last-resort stop (the mission already stops at 0.8 m)
+    slow_dist: 1.5
+    depth_timeout: 0.5
+    stop_without_depth: true
+    creep_speed: 0.25           # = trailer_guard turn_creep
+    creep_radius: 1.16          # = trailer_guard R_min
+
 geofence_guard:
   ros__parameters:
     fence_file: ~/golf_ws/maps/fence.yaml
     fence_points: [0.0]
     map_frame: map
     base_frame: base_link
-    body_margin: 0.35           # m  TODO half the robot width (0.24) + safety
+    body_margin: 0.45           # m  TODO half the robot width (~0.35 with the new wheels) + safety
     stop_horizon: 0.6
     decel: 1.0
     pose_timeout: 0.5

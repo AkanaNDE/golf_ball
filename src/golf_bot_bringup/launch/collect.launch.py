@@ -8,7 +8,8 @@ Needs a saved RTAB-Map map (rtabmap_d435i.launch.py on_robot:=true, mapping) and
 
 Command chain:
   collect_mission -> /cmd_vel_auto -> xbox_teleop (AUTO / manual) -> /cmd_vel_raw
-    -> geofence_guard -> /cmd_vel_fenced -> trailer_guard -> /cmd_vel -> ESP32
+    -> geofence_guard -> /cmd_vel_fenced -> obstacle_guard -> /cmd_vel_clear
+    -> trailer_guard -> /cmd_vel -> ESP32
 """
 
 import os
@@ -52,8 +53,10 @@ def generate_launch_description():
              remappings=[('cmd_vel', 'cmd_vel_raw'), ('cmd_vel_sent', 'cmd_vel')], output='screen'),
         Node(package='golf_bot_collect', executable='geofence_guard', name='geofence_guard',
              parameters=[collect, fence], output='screen'),
+        Node(package='golf_bot_collect', executable='obstacle_guard', name='obstacle_guard',
+             parameters=[collect], output='screen'),
         Node(package='golf_bot_control', executable='trailer_guard', name='trailer_guard',
-             parameters=[robot], remappings=[('cmd_vel_raw', 'cmd_vel_fenced')], output='screen'),
+             parameters=[robot], remappings=[('cmd_vel_raw', 'cmd_vel_clear')], output='screen'),
         # visual odometry owns odom -> base_link here
         Node(package='golf_bot_control', executable='wheel_odometry', name='wheel_odometry',
              parameters=[robot, {'publish_tf': False}], remappings=[('odom', 'wheel_odom')]),

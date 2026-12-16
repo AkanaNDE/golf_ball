@@ -14,6 +14,8 @@ States
   DONE     no balls left to collect and nothing left to explore
   HOLD     the next motion would take the robot too close to the fence: stopped, replans
   BACKUP   no path from here (cornered): reverse slowly and straight, then replan
+  WAIT     obstacle on the path close ahead: stopped; replans around it after obstacle_wait
+           (a person usually walks away before that)
 """
 
 import math
@@ -21,6 +23,7 @@ from dataclasses import dataclass
 
 from golf_bot_collect.ball_map import BallMap
 from golf_bot_collect.geometry import signed_distance
+from golf_bot_collect.obstacles import ObstacleMap, path_distance, speed_limit
 from golf_bot_collect.planner import Planner, PlanParams
 
 
@@ -49,6 +52,11 @@ class CoreParams:
     backup_distance: float = 1.0     # m reversed straight when cornered
     backup_speed: float = 0.08       # m/s (trailer_guard allows max_reverse 0.10)
     max_backups: int = 3             # in a row, then give up (DONE)
+    obstacle_stop: float = 0.8       # m along the path: stop for an obstacle closer than this
+    obstacle_slow: float = 2.0       # m: slow down linearly from here to obstacle_stop
+    obstacle_check: float = 4.0      # m of the planned path checked against the obstacle map
+    obstacle_wait: float = 5.0       # s stopped before replanning around the obstacle
+    half_width: float = 0.30         # m, robot half width + margin for the path corridor
 
 
 class CollectCore:
@@ -57,6 +65,10 @@ class CollectCore:
         self.p = params or CoreParams()
         self.plan_params = plan_params or PlanParams()
         self.planner = Planner(fence, self.plan_params)
+        self.obstacles = ObstacleMap()
+        self.planner.obstacles = self.obstacles
+        self.wait_since = None
+        self.last_obstacle_plan = -1e9
         self.fence = self.planner.fence
         self.map = BallMap(fence=fence, **(map_kwargs or {}))
         self.log = log
@@ -95,6 +107,35 @@ class CollectCore:
     # --- inputs ----------------------------------------------------------------------
     def observe(self, detections, fov, t):
         self.map.update(detections, fov, t)
+
+    def observe_obstacles(self, points, fov):
+        """Obstacle points (map frame) from one depth frame covering fov."""
+        self.obstacles.update(points, fov)
+
+    def obstacle_ahead(self, pose, v, w):
+        """Distance along the commanded arc to the nearest remembered obstacle."""
+        x, y, th = pose
+        c, s = math.cos(th), math.sin(th)
+        rng = self.p.obstacle_slow + 1.0
+        pts = []
+        for ox, oy in self.obstacles.occupied():
+            dx, dy = ox - x, oy - y
+            if abs(dx) < rng and abs(dy) < rng:
+                pts.append((dx * c + dy * s, -dx * s + dy * c))
+        if not pts:
+            return float('inf')
+        return path_distance(pts, v, w, self.p.half_width + self.obstacles.cell / 2, rng)
+
+    def _path_blocked(self):
+        """Metres along the plan to the first point too close to an obstacle (None if clear)."""
+        if not self.path or not self.obstacles.cells:
+            return None
+        end = self.idx
+        while end < len(self.path) - 1 and self.s[end] - self.s[self.idx] < self.p.obstacle_check:
+            end += 1
+        k = self.obstacles.first_blocked([p[:2] for p in self.path[self.idx:end + 1]],
+                                         self.plan_params.obstacle_clearance * 0.8)
+        return None if k is None else self.s[self.idx + k] - self.s[self.idx]
 
     def roller_position(self, pose):
         """Roller center from the robot pose and the estimated hitch angle."""
@@ -139,6 +180,17 @@ class CollectCore:
                 self._set('PLAN')
                 return 0.0, 0.0
             return -self.p.backup_speed, 0.0
+        if self.state == 'WAIT':
+            blocked = self._path_blocked()
+            if blocked is None or blocked > self.p.obstacle_stop:
+                self.log('obstacle gone: continuing')
+                self._set('FOLLOW')
+            elif t - self.wait_since > self.p.obstacle_wait:
+                self.log('obstacle still there: planning around it')
+                self.last_obstacle_plan = t
+                self._set('PLAN')
+            else:
+                return 0.0, 0.0
         if self.state in ('PLAN', 'HOLD'):
             self._make_plan(pose, t)
             if self.state not in ('FOLLOW', 'UNLOAD'):
@@ -178,6 +230,24 @@ class CollectCore:
             self.log('fence ahead: HOLD and replan')
             self._set('HOLD')
             return 0.0, 0.0
+        # obstacles: on the planned path, and along the arc actually commanded
+        blocked = self._path_blocked() if self.state == 'FOLLOW' else None
+        ahead = min(self.obstacle_ahead(pose, v, w), blocked if blocked is not None else float('inf'))
+        if ahead <= self.p.obstacle_stop:
+            self.log(f'obstacle {ahead:.2f} m ahead: waiting')
+            self.wait_since = t
+            self._set('WAIT')
+            return 0.0, 0.0
+        if blocked is not None and t - self.last_obstacle_plan > 2.0:
+            self.log(f'obstacle on the path {blocked:.1f} m ahead: replanning around it')
+            self.last_obstacle_plan = t
+            self._set('PLAN')
+            return 0.0, 0.0
+        f = speed_limit(ahead, self.p.obstacle_stop, self.p.obstacle_slow)
+        if f < 1.0 and v > 0.0:                    # slow down, same curvature
+            k = w / v
+            v = max(self.p.min_speed, v * f)
+            w = k * v
         return v, w
 
     def fence_ok(self, pose, v, w):

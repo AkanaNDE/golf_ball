@@ -40,6 +40,11 @@ class SimParams:
     noise: float = 0.03              # m at 1 m, grows with range
     false_rate: float = 0.03         # false detections per frame
     yaw_noise: float = 0.02          # rad/s
+    n_obstacles: int = 0             # round obstacles (poles, bins, a person standing)
+    obstacle_radius: tuple = (0.15, 0.8)   # m, random between
+    half_width: float = 0.235        # m, robot half width (collision check)
+    use_limiter: bool = True         # False when the real trailer_guard is in the command chain
+    yaw_efficiency: float = 1.0      # real / commanded yaw rate (skid slip; ground test ~0.2)
     seed: int = 1
 
 
@@ -59,12 +64,20 @@ class SimWorld:
                     patches.append(c)
                     break
         self.patches = patches
+        self.obstacles = []
+        while len(self.obstacles) < self.p.n_obstacles:
+            c = (self.rng.uniform(x0, x1), self.rng.uniform(y0, y1))
+            r = self.rng.uniform(*self.p.obstacle_radius)
+            if signed_distance(self.fence, c) > r + 1.0:
+                self.obstacles.append((c[0], c[1], r))
         self.balls = []
         while len(self.balls) < self.p.n_balls:
             b = (self.rng.uniform(x0, x1), self.rng.uniform(y0, y1))
             if contains(self.fence, b) and all(math.hypot(b[0] - c[0], b[1] - c[1]) > self.p.patch_radius
-                                               for c in patches):
+                                               for c in patches) \
+                    and all(math.hypot(b[0] - o[0], b[1] - o[1]) > o[2] + 0.05 for o in self.obstacles):
                 self.balls.append(b)
+        self.min_obstacle = float('inf')     # closest robot center to an obstacle surface
         self.initial = list(self.balls)
         self.collected = []
         self.pose = None
@@ -89,9 +102,9 @@ class SimWorld:
         return hx - self.p.trailer_L * math.cos(tt), hy - self.p.trailer_L * math.sin(tt)
 
     def step(self, v, w, dt):
-        if self.limiter:
+        if self.limiter and self.p.use_limiter:
             v, w = self.limiter.limit(v, w, self.beta)
-        w_real = w + self.rng.gauss(0, self.p.yaw_noise)
+        w_real = w * self.p.yaw_efficiency + self.rng.gauss(0, self.p.yaw_noise)
         self.t += dt
         x, y, th = self.pose
         x += v * math.cos(th) * dt
@@ -109,6 +122,8 @@ class SimWorld:
                 keep.append(b)
         self.balls = keep
         self.min_fence = min(self.min_fence, signed_distance(self.fence, (x, y)))
+        for ox, oy, rad in self.obstacles:
+            self.min_obstacle = min(self.min_obstacle, math.hypot(x - ox, y - oy) - rad)
         self.min_fence_roller = min(self.min_fence_roller, signed_distance(self.fence, r))
         if not self.path or math.hypot(x - self.path[-1][0], y - self.path[-1][1]) > 0.05:
             self.path.append((x, y))
@@ -134,3 +149,19 @@ class SimWorld:
             a = th + self.rng.uniform(-fov.half_angle, fov.half_angle)
             dets.append((cx + r * math.cos(a), cy + r * math.sin(a)))
         return fov, dets
+
+    def depth_obstacles(self, fov, step=0.1):
+        """Obstacle surface points the depth camera sees (map frame), front side only."""
+        pts = []
+        for ox, oy, r in self.obstacles:
+            d = math.hypot(ox - fov.x, oy - fov.y)
+            if d - r > fov.max_range or d < 1e-6:
+                continue
+            facing = math.atan2(fov.y - oy, fov.x - ox)
+            n = max(3, int(math.pi * r / step))
+            for k in range(n + 1):
+                a = facing - math.pi / 2 + math.pi * k / n
+                p = (ox + r * math.cos(a), oy + r * math.sin(a))
+                if fov.sees(p):
+                    pts.append(p)
+        return pts

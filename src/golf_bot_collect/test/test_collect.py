@@ -94,3 +94,58 @@ def test_tour_order_with_regions_without_row_lanes():
     pl = Planner(FENCE, PlanParams(region_order='tour'))
     plan = pl.plan((10.0, 10.0, 0.0), {0: (1.0, 1.0), 1: (29.0, 19.0)})
     assert plan is not None
+
+
+def test_path_distance_straight_and_arc():
+    from golf_bot_collect.obstacles import path_distance, speed_limit
+    assert path_distance([(2.0, 0.1)], 0.3, 0.0, 0.3, 5.0) == pytest.approx(2.0)
+    assert path_distance([(2.0, 0.8)], 0.3, 0.0, 0.3, 5.0) == 5.0        # beside the path
+    assert path_distance([(-1.0, 0.0)], 0.3, 0.0, 0.3, 5.0) == 5.0       # behind
+    # left arc of radius 2: a point on the arc a quarter turn ahead is pi/2 * 2 m away
+    assert path_distance([(2.0, 2.0)], 0.4, 0.2, 0.3, 9.0) == pytest.approx(math.pi, rel=1e-3)
+    assert path_distance([(2.0, -2.0)], 0.4, 0.2, 0.3, 9.0) == 9.0      # on the right: clear
+    assert speed_limit(0.5, 0.6, 1.5) == 0.0 and speed_limit(2.0, 0.6, 1.5) == 1.0
+
+
+def test_depth_image_to_obstacles_ignores_ground():
+    import numpy as np
+    from golf_bot_collect.obstacle_guard import depth_to_obstacles
+    # camera 0.45 m up, looking forward (optical z -> base x, x -> -y, y -> -z)
+    rot = np.array([[0, 0, 1], [-1, 0, 0], [0, -1, 0]], float)
+    trans = np.array([0.25, 0.0, 0.45])
+    fx = fy = 380.0
+    k = (fx, fy, 320.0, 240.0)
+    v, u = np.mgrid[0:480, 0:640]
+    ground = np.where(v > 240, 0.45 * fy / np.maximum(v - 240, 1) * 1000, 0)   # flat ground
+    depth = np.clip(ground, 0, 65535).astype(np.uint16)
+    assert depth_to_obstacles(depth, k, rot, trans, 4, 3.0, 0.15, 1.6, 0.1, 4) == []
+    wall = depth.copy()
+    wall[100:300, 280:360] = 2000                                            # box 2 m ahead
+    pts = depth_to_obstacles(wall, k, rot, trans, 4, 3.0, 0.15, 1.6, 0.1, 4)
+    assert pts and all(2.1 <= x <= 2.4 and abs(y) < 0.3 for x, y in pts)
+
+
+def test_obstacle_map_remembers_and_forgets():
+    from golf_bot_collect.obstacles import ObstacleMap
+    om = ObstacleMap(hits_to_confirm=2, misses_to_clear=3)
+    fov = FieldOfView(0.0, 0.0, 0.0)
+    om.update([(2.0, 0.0)], fov)
+    assert not om.occupied()
+    om.update([(2.0, 0.0)], fov)
+    assert om.occupied() and om.blocked((2.0, 0.4), 0.5)
+    for _ in range(3):                       # in view, no longer there (a person left)
+        om.update([], fov)
+    assert not om.occupied()
+
+
+def test_simulated_mission_avoids_obstacles():
+    fence = [(0.0, 0.0), (20.0, 0.0), (20.0, 15.0), (0.0, 15.0)]
+    world, core, t, _ = run(fence, SimParams(n_balls=100, empty_patches=1, n_obstacles=6, seed=3),
+                            duration=2400.0, quiet=True)
+    s = summary(world, core, t)
+    assert s['min_obstacle_m'] > 0.3          # robot center never closer than its half width + 6 cm
+    # balls in the fence band or right next to an obstacle are skipped on purpose
+    reachable = [b for b in world.initial if signed_distance(fence, b) > 0.82 and
+                 all(math.hypot(b[0] - ox, b[1] - oy) > r + 0.75 for ox, oy, r in world.obstacles)]
+    got = set(world.collected)
+    assert sum(1 for b in reachable if b in got) >= 0.85 * len(reachable)
