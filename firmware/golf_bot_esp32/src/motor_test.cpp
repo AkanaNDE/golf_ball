@@ -79,6 +79,30 @@ void setup() {
   else Serial.println("IMU: NOT FOUND - check SDA=GPIO23, SCL=GPIO22, 3.3V, GND");
 }
 
+// Duty -> wheel speed curve: every motor forward at each duty for 2 s, speed measured over
+// the last second from the encoders (absolute value: encoder signs do not matter here).
+void sweep() {
+  static const float duties[] = {0.05f, 0.10f, 0.15f, 0.20f, 0.25f, 0.30f, 0.40f, 0.50f, 0.60f, 0.70f};
+  Serial.println("\n>>> SWEEP (all motors forward, rad/s per motor; capped at 70%)");
+  for (float d : duties) {
+    for (int i = 0; i < 4; i++) motorWrite(i, d);
+    delay(1000);
+    int64_t c0[4];
+    for (int i = 0; i < 4; i++) c0[i] = encoderCount(i);
+    uint32_t t0 = millis();
+    delay(1000);
+    float dt = (millis() - t0) / 1000.0f;
+    Serial.printf("SWEEP duty %3d%%", (int)(d * 100 + 0.5f));
+    for (int i = 0; i < 4; i++) {
+      float rad_s = fabsf((float)(encoderCount(i) - c0[i]) / ENCODER_TICKS_PER_REV * TWO_PI / dt);
+      Serial.printf("  %s %6.2f", MOTOR_NAMES[i], rad_s);
+    }
+    Serial.println();
+  }
+  stopAllMotors();
+  Serial.println(">>> SWEEP done");
+}
+
 void loop() {
   // Commands
   while (Serial.available()) {
@@ -101,6 +125,7 @@ void loop() {
         break;
       }
       case 'm': startRun(0xF, 1.0f, 3000); break;
+      case 'p': sweep(); break;
       case '+': duty = min(duty + 0.1f, 1.0f); Serial.printf("duty %d%%\n", (int)(duty * 100)); break;
       case '-': duty = max(duty - 0.1f, 0.1f); Serial.printf("duty %d%%\n", (int)(duty * 100)); break;
       case 'c':

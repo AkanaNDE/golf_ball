@@ -4,7 +4,8 @@ Robot ON THE GROUND, ~4 m free ahead and 1-2 m to the left. Drives /cmd_vel dire
 For each commanded radius: left arc for --arc_time s (stopped early once the IMU shows
 --max_turn deg), then straight --straight_time s so the trailer lines up again.
 
-  python3 turn_step_test.py [--v 0.2] [--radii 0.8,0.5,0.35,0.255]
+  python3 turn_step_test.py [--v 0.2] [--radii 1.16,0.8,0.5,0.305,0.15]
+Radius < track/2 turns the inner wheels backward (0.15 m: inner -34% of outer).
 Ctrl+C stops the robot.
 """
 import argparse
@@ -18,11 +19,11 @@ from sensor_msgs.msg import Imu
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--v', type=float, default=0.2)
-ap.add_argument('--radii', default='0.8,0.5,0.35,0.255')
+ap.add_argument('--radii', default='1.16,0.8,0.5,0.305,0.15')
 ap.add_argument('--arc_time', type=float, default=3.0)
 ap.add_argument('--straight_time', type=float, default=1.5)
 ap.add_argument('--max_turn', type=float, default=30.0)
-ap.add_argument('--track', type=float, default=0.51)
+ap.add_argument('--track', type=float, default=0.61)
 a = ap.parse_args()
 
 rclpy.init()

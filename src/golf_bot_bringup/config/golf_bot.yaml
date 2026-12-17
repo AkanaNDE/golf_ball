@@ -58,12 +58,12 @@ trailer_guard:
     turn_creep: 0.25          # m/s: stick turn with no throttle = slow forward arc at R_min
                               #      (0 = turn-only does nothing; no turning in place)
     turn_creep_full: 1.0      # rad/s of requested turn for the full turn_creep
-    yaw_gain: 2.0             # TODO re-measure (tools/turn_gain_test.py): new wheels turn better than
+    yaw_gain: 6.5             # 2026-12-17 turn_step_test after MIN_DUTY 0.06: robot turns ~15% of the command. TODO re-measure (turn_gain_test.py): new wheels turn better than
                               # the 5.0 measured on 2026-12-02; too high = tighter than the trailer allows.
                               # Old note: commanded / real yaw rate. Ground test 2026-12-02 (open loop, no
                               # encoders): the robot turned 0-18% of the command, only once the
                               # inner wheels nearly stopped, so a turn quickly hits min_inner_ratio
-    min_inner_ratio: 0.1      # inner wheels >= 10% of the outer ones (slow, never stopped);
+    min_inner_ratio: 0.0      # inner wheels may stop in the tightest turn (was 0.1, turned too wide);
                               # 0 = may stop, -0.2 = 20% backward (tighter, scrubs the discs more)
     use_imu_yaw_rate: true    # IMU yaw sign checked on the ground: right turn = negative
     input_timeout: 0.3        # s, source silent -> one stop, then quiet (ESP32 watchdog)
