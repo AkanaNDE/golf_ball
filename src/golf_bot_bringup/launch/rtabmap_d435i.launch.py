@@ -44,6 +44,7 @@ def setup(context):
     database = os.path.expanduser(arg('database'))
     os.makedirs(os.path.dirname(database), exist_ok=True)
     frame_id = 'base_link' if on_robot else 'camera_link'
+    infra = arg('vo_source') == 'infra'
 
     rtab = {
         'frame_id': frame_id,
@@ -63,14 +64,24 @@ def setup(context):
         'Vis/MinInliers': '15',
         'Reg/Force3DoF': 'true' if on_robot else 'false',
         'Optimizer/GravitySigma': '0.3' if use_imu else '0',
+        'Vis/MaxFeatures': '1000',
     }
     if mode == 'localization':
         rtab.update({'Mem/IncrementalMemory': 'false', 'Mem/InitWMWithAllNodes': 'true'})
 
-    remap = [
-        ('rgb/image', '/camera/color/image_raw'),
-        ('rgb/camera_info', '/camera/color/camera_info'),
-        ('depth/image', '/camera/aligned_depth_to_color/image_raw'),
+    if infra:
+        # Left IR camera: global shutter, so no motion blur while driving (the colour camera is
+        # rolling shutter; on grass its odometry got lost while driving straight). Depth is
+        # already in the infra1 frame. The IR dot projector is switched off, it would add
+        # fake features that move with the robot.
+        images = [('rgb/image', '/camera/infra1/image_rect_raw'),
+                  ('rgb/camera_info', '/camera/infra1/camera_info'),
+                  ('depth/image', '/camera/depth/image_rect_raw')]
+    else:
+        images = [('rgb/image', '/camera/color/image_raw'),
+                  ('rgb/camera_info', '/camera/color/camera_info'),
+                  ('depth/image', '/camera/aligned_depth_to_color/image_raw')]
+    remap = images + [
         ('odom', '/vo'),
         ('odom_info', '/odom_info'),   # odometry is not in the rtabmap namespace
     ]
@@ -92,8 +103,12 @@ def setup(context):
                 'unite_imu_method': '2',
                 'align_depth.enable': 'true',
                 'enable_sync': 'true',
-                'depth_module.emitter_enabled': '1',
-                'rgb_camera.color_profile': arg('profile'),
+                'depth_module.emitter_enabled': '0' if infra else '1',
+                'enable_infra1': 'true' if infra else 'false',
+                'depth_module.infra_profile': arg('profile'),
+                'rgb_camera.color_profile': arg('color_profile'),
+                # reset the camera at start: clears a stream left half-dead by a USB hiccup
+                'initial_reset': 'true',
                 'depth_module.depth_profile': arg('profile'),
             }.items()),
 
@@ -141,6 +156,10 @@ def generate_launch_description():
         DeclareLaunchArgument('cam_pitch', default_value='0.0',
                               description='rad, + = camera tilted down'),
         DeclareLaunchArgument('use_imu', default_value='true'),
+        DeclareLaunchArgument('color_profile', default_value='640x480x15',
+                              description='colour is only for the ball detector (10 Hz): 15 fps saves USB bandwidth'),
+        DeclareLaunchArgument('vo_source', default_value='infra',
+                              description='infra (IR, global shutter, default) | color'),
         DeclareLaunchArgument('max_depth', default_value='4.0', description='m'),
         DeclareLaunchArgument('profile', default_value='640x480x30'),
         DeclareLaunchArgument('viz', default_value='true', description='rtabmap_viz window'),

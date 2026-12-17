@@ -41,8 +41,8 @@ collect_mission:
       region_cell: 2.0          # m
       region_order: rate        # rate (most balls per second first) | tour (shortest total)
       exact_limit: 8
-      travel_speed: 0.5         # m/s between lanes / balls
-      collect_speed: 0.3        # m/s over the balls  TODO: fastest speed the roller still picks up
+      travel_speed: 0.3         # m/s between lanes / balls
+      collect_speed: 0.2        # m/s over the balls  TODO: fastest speed the roller still picks up
       explore_spacing: 5.0      # m  ~2 x the camera half swath at cam_max_range
       sample_step: 0.15
       turn_clearance: .nan      # m  NaN = turn_radius

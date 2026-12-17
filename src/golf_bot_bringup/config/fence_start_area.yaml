@@ -1,0 +1,8 @@
+# Quick test area in the coordinates of a NEW map (rtabmap_mode:=mapping): the origin is
+# where the robot stands at launch, x forward, y left. 8 m ahead x 6 m wide, starting 0.5 m
+# behind the robot. Put the balls inside, keep 1 m clear of the edges.
+fence:
+- [-0.5, -3.0]
+- [8.0, -3.0]
+- [8.0, 3.0]
+- [-0.5, 3.0]
